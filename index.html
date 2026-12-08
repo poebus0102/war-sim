@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전쟁 시뮬레이터</title>
+<meta name="description" content="3~20명이 각자 30×30 땅에 나라를 키우며 마지막까지 살아남는 전략 게임">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 작전 상황실 — 긴장감 있지만 아이도 읽기 쉬운 말
+   IDEA: 작전 테이블 위에 펼친 지형도
+   PICTURE: 30×30 지형 지도 자체가 화면의 주인공
+   COLOUR: 짙은 올리브 테이블, 뼈색 글자, 신호탄 빨강 강조
+   TYPE: Black Han Sans 제목 + Noto Sans KR 본문 */
+:root{color-scheme:dark;--bg:#1a201c;--panel:#242c26;--panel2:#2d3730;--line:#3c4a40;--ink:#eee9dc;--mute:#a7b0a1;--red:#e0533b;--ok:#79c27c;--warn:#e9a73b;--bad:#ff6b57}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}
+.btn{background:var(--red);color:#fff;border:0;border-radius:10px;padding:10px 18px;min-height:44px;font-weight:700}
+.btn:disabled{background:#4a524c;color:#9aa39b;cursor:not-allowed}
+.btn.big{font-size:18px;padding:12px 26px}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.wide{width:100%}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none}
+.hint{color:var(--mute);font-size:13.5px;margin:8px 0 0}
+/* 시작 화면 */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:clamp(20px,4vw,56px);align-items:center;max-width:1240px;margin:auto}
+.hero h1{font-size:clamp(44px,7vw,84px);letter-spacing:-1px}
+.hero h1 span{color:var(--red)}
+.lead{font-size:18px;color:#d8d3c4;max-width:34em;margin:16px 0 24px}
+.heroMap{background:#11160f;padding:10px;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.heroMap canvas{width:100%;aspect-ratio:1;display:block;border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.setup,.rules{max-width:1240px;margin:auto}
+.setup h2,.rules h2{font-size:30px;margin-bottom:14px}
+.countRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.countRow input{width:80px;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
+.prow{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:8px 10px}
+.prow input{flex:1;font-size:16px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:6px 2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg button{background:transparent;border:0;padding:6px 10px;min-height:40px;font-size:14px;color:var(--mute)}
+.seg button.on{background:var(--ink);color:var(--bg);font-weight:700}
+.note{color:var(--mute);font-size:14px}
+.rules details{background:var(--panel);border-radius:12px;padding:6px 18px;margin-bottom:10px}
+.rules summary{cursor:pointer;font-weight:700;padding:10px 0;font-size:17px}
+.rules table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:15px}
+.rules td,.rules th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+.rules th{color:var(--mute);font-weight:500}
+.rules ol,.rules ul{padding-left:1.3em}
+/* 차례 화면 */
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 20px;padding:12px max(2vw,16px);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.tl{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.rn{font-family:"Black Han Sans";font-weight:400;font-size:24px}
+.nat{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px}
+.nat i{width:16px;height:16px;border-radius:4px;display:inline-block}
+.tr{color:var(--mute);font-size:14px}
+.turn{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,430px);gap:18px;padding:16px max(2vw,16px);max-width:1240px;margin:auto;align-items:start}
+.mapwrap{background:#11160f;padding:8px;border-radius:12px;max-width:720px;margin:auto}
+.mapwrap canvas{width:100%;aspect-ratio:1;display:block;touch-action:manipulation;cursor:crosshair;border-radius:4px}
+.hov{text-align:center;color:var(--mute);font-size:14px;margin-top:8px;min-height:22px}
+.side{display:grid;gap:12px}
+.card{background:var(--panel);border-radius:12px;padding:14px}
+.card h3{font-size:20px;margin-bottom:10px}
+.ch{display:flex;justify-content:space-between;align-items:baseline}
+.ch b{font-size:20px;color:var(--red)}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+@media(max-width:420px){.pb kbd{display:none}.pal{grid-template-columns:repeat(2,minmax(0,1fr))}.pb{grid-template-columns:30px minmax(0,1fr);padding:6px}.chip{width:28px;height:28px}}
+.pb{display:grid;grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;background:var(--panel2);border:2px solid transparent;border-radius:9px;padding:6px 8px;min-height:48px}
+.pb.on{border-color:var(--ink);background:#3a463d}
+.chip{grid-row:span 2;width:32px;height:32px;border-radius:7px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:15px}
+.pn{font-weight:700;font-size:15px}
+.pn em{font-style:normal;color:var(--mute);font-weight:500;margin-left:4px}
+.pt{font-size:12px;color:var(--mute);grid-column:2}
+.pb kbd{grid-row:1/span 2;grid-column:3;font:12px "Noto Sans KR";color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.sr{display:grid;grid-template-columns:7.2em minmax(0,1fr);column-gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.sr:last-child{border:0}
+.sl{color:var(--mute);font-size:14px}
+.sv{font-weight:700;text-align:right;white-space:nowrap}
+.ss{grid-column:1/-1;font-size:12.5px;color:var(--mute)}
+.sr.ok .sv{color:var(--ok)}.sr.warn .sv{color:var(--warn)}.sr.bad .sv{color:var(--bad)}
+.failbox{background:rgba(255,107,87,.14);border:1px solid var(--bad);color:#ffc9bf;border-radius:8px;padding:8px 10px;font-size:14px;margin-bottom:6px}
+.wsum{margin:0 0 8px;font-size:15px}
+.wr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.wn{flex:1;font-weight:700;font-size:15px}
+.wn small{display:block;font-weight:400;color:var(--mute);font-size:12.5px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-size:18px}
+.step b{min-width:24px;text-align:center}
+.wfoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px}
+.gomsg{text-align:center;color:var(--mute);font-size:14px;margin:8px 0 0}
+/* 가림 화면 */
+.cover{min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2b352d,#111511)}
+.cover h1{font-size:clamp(40px,8vw,76px);margin:8px 0 14px}
+.cover p{color:var(--mute);font-size:18px;margin:0 0 24px}
+/* 결과 화면 */
+.rep{max-width:1240px;margin:auto}
+.rep h1{font-size:clamp(34px,5vw,52px);margin-bottom:6px}
+.battle{background:var(--panel);border-radius:12px;padding:12px 16px;margin:16px 0}
+.battle li{margin:4px 0}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.rc{background:var(--panel);border-radius:12px;padding:12px 14px;border-top:4px solid var(--c)}
+.rc.dead{opacity:.6}
+.rc h3{font-size:19px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{font-family:"Noto Sans KR";font-size:12px;font-weight:700;background:var(--bad);color:#fff;border-radius:6px;padding:2px 7px}
+.tag.win{background:var(--ok);color:#10200f}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;font-size:14px;margin:8px 0}
+.kv span{color:var(--mute)}.kv b{font-weight:700}
+.up{color:var(--ok)}.dn{color:var(--bad)}
+.rc ul{margin:6px 0 0;padding-left:1.1em;font-size:13.5px;color:#d5d0c2}
+.rc li.bad{color:#ffb4a8;font-weight:700}.rc li.good{color:#b8e6b0;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
+.mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:18px}
+.mini figure{margin:0;background:var(--panel);border-radius:10px;padding:8px}
+.mini canvas{width:100%;aspect-ratio:1;display:block;border-radius:4px}
+.mini figcaption{font-size:14px;margin-top:6px;display:flex;gap:6px;align-items:center}
+.onl{display:grid;gap:12px;max-width:560px}
+.onl label{display:grid;gap:4px;color:var(--mute);font-size:14px}
+.onl input{font-size:17px;padding:10px 12px;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.onlRow{display:flex;gap:8px;flex-wrap:wrap}
+.onlRow input{flex:1;min-width:140px;text-transform:uppercase;letter-spacing:3px;font-weight:700}
+.code{font-size:clamp(52px,11vw,104px);letter-spacing:10px;color:var(--red);margin:4px 0 10px}
+.wl{list-style:none;padding:0;margin:0 auto 20px;max-width:420px;text-align:left}
+.wl li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--panel);border-radius:8px;margin:6px 0}
+.wl .s-done{color:var(--ok)}.wl .s-off{color:var(--bad)}.wl .s-wait{color:var(--warn)}
+#prog{font-weight:700;color:var(--ink)}
+@media(max-width:900px){.turn{grid-template-columns:minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{position:static}.rows{grid-template-columns:minmax(0,1fr)}.rules table{font-size:13.5px}}
+@media(prefers-reduced-motion:no-preference){.cover h1{animation:pop .5s ease-out}@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+{
+const N=30,CELLS=900,KEY='warsim-v1';
+const TER=[{n:'평지',c:'#b7c37c'},{n:'산지',c:'#88755f'},{n:'사막',c:'#e3cc92'},{n:'바다',c:'#4f88b8'}];
+const T={
+  castle:{n:'성',ch:'성',c:'#5e2424',t:[0],d:'1칸당 수비력 +1'},
+  village:{n:'마을',ch:'마',c:'#c0652f',t:[0],d:'불만도를 낮춘다'},
+  farm:{n:'농사',ch:'농',c:'#a98414',t:[0,1],d:'비율 10% 초과 유지'},
+  water:{n:'물',ch:'물',c:'#123f72',t:[3],d:'비율 10% 초과 유지'},
+  forest:{n:'숲',ch:'숲',c:'#225a2a',t:[0,1],d:'비율 10% 초과 유지'},
+  company:{n:'회사',ch:'회',c:'#5646ad',t:[0],d:'1칸당 시민 평균 자금 +0.5'},
+  plant:{n:'발전소',ch:'발',c:'#262626',t:[0],d:'회사 3칸을 돌린다'},
+  mineral:{n:'광물',ch:'광',c:'#62666d',t:[0,2],d:'교역 수입의 재료'},
+  trade:{n:'교역',ch:'교',c:'#962c78',t:[0],d:'계수 × 광물 × 교역'},
+  army:{n:'군사',ch:'군',c:'#b3261e',t:[0],d:'1칸 = 병력 1'}
+};
+const KEYS=Object.keys(T);
+const COLORS=['#e0533b','#3b82c4','#e3b23c','#4caf6a','#a066c9','#e67e22','#1abc9c','#d6457a','#8d9a9b','#2c5fa8','#c0392b','#a07b44','#16a085','#f06292','#6b7d8f','#a3c43b','#7c6cf0','#d35400','#00a8b5','#c9a227'];
+const WHY={'오염':'숲 비율 10% 이하','갈증':'물 비율 10% 이하','굶주림':'농사 비율 10% 이하','반란':'불만도 90 이상','빈곤':'시민 평균 자금 5 이하','파산':'나라 자금 750 이하','전쟁 패배':'상대 공격력이 수비력보다 1 이상 큼'};
+const coef=r=>r<10?10:r<20?5:r<25?2.5:1;
+const cons=r=>2+0.5*Math.floor((r-1)/3);
+const expense=r=>50*r;
+const sortie=a=>Math.floor(a*3/4);
+const rnd=n=>Math.floor(Math.random()*n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=x=>{const r=Math.round(x*10)/10;return Number.isInteger(r)?r.toLocaleString('ko-KR'):r.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})};
+const sg=x=>(x>0?'+':x<0?'−':'±')+fmt(Math.abs(x));
+const pct=(a,b)=>b?fmt(a/b*100)+'%':'0%';
+const app=document.getElementById('app');
+let G=null,S=null,cur=null;
+
+/* ---------- 맵 ---------- */
+function nb(i){const x=i%N,y=(i/N)|0,r=[];if(x>0)r.push(i-1);if(x<N-1)r.push(i+1);if(y>0)r.push(i-N);if(y<N-1)r.push(i+N);return r}
+function genMap(){
+  const m=new Array(CELLS).fill(0);
+  for(const [ter,sizes] of [[3,[[40,70],[6,14]]],[1,[[25,55]]],[2,[[30,65]]]]){
+    let left=180,bi=0;
+    while(left>0){
+      const sz=sizes[bi++%sizes.length];
+      let want=Math.min(left,sz[0]+rnd(sz[1]-sz[0]+1));
+      const pl=[];for(let i=0;i<CELLS;i++)if(m[i]===0)pl.push(i);
+      const s=pl[rnd(pl.length)];m[s]=ter;left--;want--;
+      const fr=nb(s).filter(j=>m[j]===0);
+      while(want>0&&fr.length){
+        const k=rnd(fr.length),j=fr[k];fr.splice(k,1);
+        if(m[j]!==0)continue;
+        m[j]=ter;left--;want--;
+        for(const q of nb(j))if(m[q]===0)fr.push(q);
+      }
+    }
+  }
+  return m;
+}
+function nearest(m,c,k,a){
+  const ax=a%N,ay=(a/N)|0;let bi=-1,bd=1e9;
+  for(let i=0;i<CELLS;i++){if(c[i]||!T[k].t.includes(m[i]))continue;const d=Math.hypot(i%N-ax,((i/N)|0)-ay)+Math.random()*.6;if(d<bd){bd=d;bi=i}}
+  return bi;
+}
+function makeLand(){
+  const m=genMap(),c=new Array(CELLS).fill(null);
+  let best=-1,bs=-1;
+  for(let t=0;t<120;t++){
+    const i=rnd(CELLS);if(m[i]!==0)continue;
+    const x=i%N,y=(i/N)|0;let s=0;
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<N&&Y<N&&m[Y*N+X]===0)s++}
+    s-=Math.hypot(x-14.5,y-14.5)*.3;
+    if(s>bs){bs=s;best=i}
+  }
+  if(best<0)best=m.indexOf(0);
+  for(const k of ['castle','village','army','plant','company','farm','forest','forest','water']){const i=nearest(m,c,k,best);if(i>=0)c[i]=k}
+  return {terrain:m,cells:c,anchor:best};
+}
+function drawMap(cv,n,v={}){
+  const W=cv.clientWidth;if(!W)return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(W*dpr);
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const s=W/N,placed=new Set(v.placed||[]);
+  for(let i=0;i<CELLS;i++){
+    const x=(i%N)*s,y=((i/N)|0)*s,t=n.terrain[i];
+    g.fillStyle=TER[t].c;g.fillRect(x,y,s+.6,s+.6);
+    if(s<7)continue;
+    if(t===1){g.fillStyle='rgba(55,40,30,.5)';g.beginPath();g.moveTo(x+s*.22,y+s*.76);g.lineTo(x+s*.5,y+s*.28);g.lineTo(x+s*.78,y+s*.76);g.fill()}
+    else if(t===3){g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1;g.beginPath();g.moveTo(x+s*.18,y+s*.55);g.quadraticCurveTo(x+s*.34,y+s*.38,x+s*.5,y+s*.55);g.quadraticCurveTo(x+s*.66,y+s*.72,x+s*.82,y+s*.55);g.stroke()}
+    else if(t===2){g.fillStyle='rgba(150,105,45,.45)';g.fillRect(x+s*.28,y+s*.34,1.6,1.6);g.fillRect(x+s*.62,y+s*.62,1.6,1.6)}
+  }
+  if(s>=7){g.strokeStyle='rgba(0,0,0,.13)';g.lineWidth=1;g.beginPath();for(let k=1;k<N;k++){g.moveTo(k*s,0);g.lineTo(k*s,W);g.moveTo(0,k*s);g.lineTo(W,k*s)}g.stroke()}
+  if(v.sel){g.fillStyle='rgba(8,12,9,.5)';for(let i=0;i<CELLS;i++)if(!n.cells[i]&&!T[v.sel].t.includes(n.terrain[i]))g.fillRect((i%N)*s,((i/N)|0)*s,s+.6,s+.6)}
+  g.textAlign='center';g.textBaseline='middle';g.font=`700 ${Math.max(6,s*.56)}px "Noto Sans KR",sans-serif`;
+  for(let i=0;i<CELLS;i++){
+    const k=n.cells[i];if(!k)continue;
+    const x=(i%N)*s,y=((i/N)|0)*s,p=Math.max(.6,s*.07);
+    g.fillStyle=T[k].c;
+    if(g.roundRect){g.beginPath();g.roundRect(x+p,y+p,s-2*p,s-2*p,s*.18);g.fill()}else g.fillRect(x+p,y+p,s-2*p,s-2*p);
+    if(s>=9){g.fillStyle='#fff';g.fillText(T[k].ch,x+s/2,y+s/2+.5)}
+    if(placed.has(i)){g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(x+1,y+1,s-2,s-2)}
+  }
+  if(v.hover>=0){const i=v.hover;g.strokeStyle='#ffe066';g.lineWidth=2.5;g.strokeRect((i%N)*s+1,((i/N)|0)*s+1,s-2,s-2)}
+}
+
+/* ---------- 계산 ---------- */
+function cnt(n){const r={total:0};KEYS.forEach(k=>r[k]=0);for(const k of n.cells)if(k){r[k]++;r.total++}return r}
+function project(n,c,R){
+  const t=c.total;let fail=null;
+  for(const [k,w] of [['forest','오염'],['water','갈증'],['farm','굶주림']])if(!fail&&c[k]*10<=t)fail=w;
+  const vLow=c.village*500<=(25+R)*t,cLow=c.castle*20<=t,vHigh=c.village*10>=t;
+  let du=0;if(vLow||cLow)du+=20;if(vHigh)du-=10;
+  const unrest=Math.max(0,n.unrest+du);
+  if(!fail&&unrest>=90)fail='반란';
+  const eff=Math.min(c.company,3*c.plant),dc=eff*.5-cons(R),cit=n.cit+dc;
+  if(!fail&&cit<=5)fail='빈곤';
+  const inc=coef(R)*c.mineral*c.trade,funds=n.funds+inc-expense(R);
+  if(!fail&&funds<=750)fail='파산';
+  return {du,vLow,cLow,vHigh,unrest,eff,dc,cit,inc,funds,fail};
+}
+const defOf=(army,castle)=>army-sortie(army)+castle;
+const alive=()=>G.nations.filter(n=>n.alive);
+
+/* ---------- 컴퓨터 ---------- */
+function aiCell(n,k){return nearest(n.terrain,n.cells,k,n.anchor)}
+function aiPick(n,c,Tt,R,maxEnemy){
+  const L=[];
+  ['water','forest','farm'].sort((a,b)=>c[a]-c[b]).forEach(k=>{if(c[k]*10<=Tt)L.push(k)});
+  if(c.village*500<=(26+R)*Tt)L.push('village');
+  if(c.castle*20<=Tt)L.push('castle');
+  if(n.unrest>=60&&c.village*10<Tt)L.push('village');
+  const mt=c.mineral<=c.trade?'mineral':'trade',ct=c.company<3*c.plant?'company':'plant';
+  const eff=Math.min(c.company,3*c.plant);
+  let f=n.funds,dF=12;for(let r=R;r<R+12;r++){f+=coef(r)*c.mineral*c.trade-expense(r);if(f<=800){dF=r-R;break}}
+  let ci=n.cit,dC=12;for(let r=R;r<R+12;r++){ci+=eff*.5-cons(r);if(ci<=5.5){dC=r-R;break}}
+  if(Math.min(dF,dC)<7)L.push(dF<=dC?mt:ct);
+  if(defOf(c.army,c.castle)<=maxEnemy)L.push('castle');
+  if(Math.random()<.5)L.push('army');
+  L.push(mt,ct,'army',...KEYS);
+  return L;
+}
+function aiTurn(n,R){
+  const others=alive().filter(o=>o.id!==n.id);
+  const maxEnemy=Math.max(0,...others.map(o=>sortie(G.pub[o.id].army+2)));
+  for(let k=0;k<5;k++){
+    const c=cnt(n);let done=false;
+    for(const key of aiPick(n,c,c.total+(5-k),R,maxEnemy)){const i=aiCell(n,key);if(i>=0){n.cells[i]=key;done=true;break}}
+    if(!done)break;
+  }
+  n.alloc=autoAlloc(n);
+}
+function autoAlloc(n){
+  let s=sortie(cnt(n).army);const a={};
+  const tg=alive().filter(o=>o.id!==n.id).map(o=>{const p=G.pub[o.id];return {id:o.id,def:defOf(p.army,p.castle),f:p.funds}}).sort((x,y)=>x.def-y.def||y.f-x.f);
+  if(!s||!tg.length)return a;
+  for(const t of tg){const need=t.def+2;if(need<=s){a[t.id]=need;s-=need}}
+  if(s>0){const t=tg.find(t=>a[t.id])||tg[0];a[t.id]=(a[t.id]||0)+s}
+  return a;
+}
+
+/* ---------- 라운드 ---------- */
+function ev(n,t,k=''){(G.events[n.id]=G.events[n.id]||[]).push({t,k})}
+function kill(n,why,R){n.alive=false;n.deadReason=why;n.deadRound=R;n.finalFunds=n.funds;ev(n,`탈락 — ${why} (${WHY[why]})`,'bad')}
+function newGame(rows=S.rows,online=false){
+  G={round:1,online,me:0,done:[],nations:rows.map((r,i)=>{const l=makeLand();return {id:i,name:r.name.trim()||('나라 '+(i+1)),human:r.human,owner:r.owner||null,color:COLORS[i%COLORS.length],terrain:l.terrain,cells:l.cells,anchor:l.anchor,funds:1000,cit:10,unrest:30,alive:true,alloc:{}}}),events:{},battles:[]};
+  startRound();
+}
+function startRound(){
+  G.pub={};G.events={};G.battles=[];
+  for(const n of G.nations)n.sum=cnt(n);
+  for(const n of alive()){const c=n.sum;G.pub[n.id]={army:c.army,castle:c.castle,funds:n.funds,cit:n.cit,unrest:n.unrest};n.alloc={}}
+  if(G.online){
+    G.done=[];G.phase='turn';broadcast();
+    const me=G.nations[G.me];if(me.alive)showTurn(me);else showWait();
+    checkDone();return;
+  }
+  G.queue=alive().filter(n=>n.human).map(n=>n.id);G.qi=0;G.phase='turn';
+  save();nextTurn();
+}
+function nextTurn(){
+  if(G.qi>=G.queue.length){endRound();return}
+  const n=G.nations[G.queue[G.qi]];
+  if(G.queue.length>1)showCover(n);else showTurn(n);
+}
+function endRound(){
+  for(const n of alive())if(!n.human||(G.online&&!G.done.includes(n.id)))aiTurn(n,G.round);
+  resolve();G.lastRound=G.round;G.round++;
+  for(const n of G.nations)n.sum=cnt(n);
+  G.phase=G.winner?'end':'report';save();
+  if(G.online)broadcast();
+  showReport();
+}
+function resolve(){
+  const R=G.round;
+  for(const n of alive()){
+    const p=project(n,cnt(n),R);
+    n.unrest=p.unrest;n.cit=p.cit;n.funds=p.funds;
+    ev(n,`교역 수입 +${fmt(p.inc)}, 지출 −${expense(R)}`);
+    if(p.du)ev(n,`불만도 ${p.du>0?'+':''}${p.du}${p.vLow?' (마을 부족)':p.cLow?' (성 부족)':''}`);
+    ev(n,`시민 자금 ${sg(p.dc)} (회사 ${p.eff}칸 가동, 소비 ${fmt(cons(R))})`);
+    if(p.fail)kill(n,p.fail,R);
+  }
+  const fighters=alive(),info={},hits={};
+  for(const n of fighters){const c=cnt(n);info[n.id]={def:defOf(c.army,c.castle)}}
+  for(const a of fighters)for(const [tid,v] of Object.entries(a.alloc||{})){
+    const t=G.nations[tid];if(v<=0)continue;
+    if(!t.alive){ev(a,`${t.name}에 보낸 군사 ${v}명: 이미 무너진 나라`);continue}
+    (hits[tid]=hits[tid]||{atk:0,from:[]}).atk+=v;hits[tid].from.push([a.id,v]);
+  }
+  const losers=[];
+  for(const tid in hits){
+    const h=hits[tid],t=G.nations[tid],d=info[tid].def,names=h.from.map(([id,v])=>`${G.nations[id].name} ${v}`).join(', ');
+    if(h.atk>=d+1){losers.push({t,h});G.battles.push(`${names} → <b>${esc(t.name)}</b>: 공격 ${h.atk} vs 수비 ${d} — <b class="dn">함락</b>`)}
+    else{G.battles.push(`${names} → ${esc(t.name)}: 공격 ${h.atk} vs 수비 ${d} — 막아냄`);ev(t,`공격을 막아냄 (공격 ${h.atk} vs 수비 ${d})`,'good');h.from.forEach(([id,v])=>ev(G.nations[id],`${t.name} 공격 실패 (${v}명 vs 수비 ${d})`))}
+  }
+  const lost=new Set(losers.map(l=>l.t.id));
+  const snap={};losers.forEach(l=>snap[l.t.id]={f:l.t.funds,c:l.t.cit});
+  for(const l of losers){
+    const w=l.h.from.map(x=>x[0]).filter(id=>!lost.has(id)),sf=snap[l.t.id].f,sc=snap[l.t.id].c;
+    if(w.length)w.forEach(id=>{const a=G.nations[id];a.funds+=sf/w.length;a.cit+=sc/w.length;ev(a,`${l.t.name} 함락! 나라 자금 +${fmt(sf/w.length)}, 시민 자금 +${fmt(sc/w.length)}`,'good')});
+    kill(l.t,'전쟁 패배',R);l.t.finalFunds=sf;if(w.length){l.t.funds=0;l.t.cit=0}
+  }
+  const left=alive();
+  if(left.length===1)G.winner={id:left[0].id,why:'마지막까지 살아남았습니다'};
+  else if(left.length===0){const d=G.nations.filter(n=>n.deadRound===R).sort((a,b)=>b.finalFunds-a.finalFunds);G.winner={id:d[0].id,why:'모두 같은 라운드에 탈락 — 나라 자금이 가장 많았습니다'}}
+}
+
+/* ---------- 저장 ---------- */
+function save(){if(G&&G.online)return;try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
+function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
+
+/* ---------- 화면: 시작 ---------- */
+function rules(){return `
+<section class="band rules"><h2>게임 규칙</h2>
+<details open><summary>승리와 맵</summary>
+<ul><li>마지막 1개 나라가 남으면 승리. 남은 나라가 같은 라운드에 모두 탈락하면 나라 자금이 가장 많은 나라가 이깁니다.</li>
+<li>나라마다 30×30(900칸) 맵을 따로 받습니다. 산지·바다(호수 포함)·사막이 180칸씩, 나머지 360칸은 평지예요.</li>
+<li>시작: 성 1, 마을 1, 농사 1, 군사 1, 발전소 1, 물 1, 숲 2, 회사 1 · 나라 자금 1000 · 시민 평균 자금 10 · 불만도 30</li></ul></details>
+<details><summary>칸의 종류</summary><table><tr><th>칸</th><th>놓는 곳</th><th>효과</th></tr>${KEYS.map(k=>`<tr><td><b>${T[k].n}</b></td><td>${T[k].t.map(x=>TER[x].n).join(', ')}</td><td>${T[k].d}</td></tr>`).join('')}</table></details>
+<details><summary>라운드 진행과 경제</summary>
+<ol><li>각 나라가 5칸 배치</li><li>숲·물·농사 비율 검사</li><li>불만도 계산</li><li>시민 평균 자금 계산</li><li>나라 자금 계산</li><li>전쟁</li><li>약탈과 탈락</li></ol>
+<ul><li>비율은 내가 놓은 전체 칸 중에서의 비율입니다.</li>
+<li>시민 평균 자금: 매 라운드 (가동 회사 × 0.5) − 시민 소비. 발전소 1칸이 회사 3칸을 돌립니다.</li>
+<li>시민 소비: 2에서 시작해 3라운드마다 0.5씩 늘어남.</li>
+<li>나라 자금: 매 라운드 교역 수입 − 50 × 라운드. 교역 수입 = 계수 × 광물 칸 × 교역 칸.</li>
+<li>교역 계수: 1~9라운드 10, 10~19라운드 5, 20~24라운드 2.5, 25라운드부터 1.</li>
+<li>불만도: 마을 비율 ≤ (5 + 0.2 × 라운드)% 또는 성 비율 ≤ 5%이면 +20, 마을 비율 ≥ 10%이면 −10 (0 아래로 안 내려감).</li></ul></details>
+<details><summary>전쟁</summary><ul>
+<li>매 라운드 군사 4개당 3개(소수점 버림)가 반드시 출전합니다. 어느 나라를 칠지만 고르고, 여러 나라에 나눠 보낼 수 있어요.</li>
+<li>공격력 = 출전한 군사 수, 수비력 = 집에 남은 군사 + 성 칸 수.</li>
+<li>공격력이 수비력보다 1 이상 크면 상대는 즉시 탈락. 여러 나라가 한 나라를 함께 치면 공격력을 합칩니다.</li>
+<li>이긴 나라는 진 나라의 시민 평균 자금만큼 시민 자금이 늘고, 나라 자금을 모두 가져옵니다. 함께 이기면 똑같이 나눕니다.</li>
+<li>공격에 실패해도 손해는 없습니다.</li></ul></details>
+<details><summary>패배 조건</summary><table>${Object.entries(WHY).map(([k,v])=>`<tr><td><b>${k}</b></td><td>${v}</td></tr>`).join('')}</table></details>
+</section>`}
+function showSetup(){
+  G=null;cur=null;
+  if(!S){S={rows:[]};setRows(4);S.rows[0].human=true;try{S.my=localStorage.getItem('warsim-name')||''}catch(x){S.my=''}}
+  const sv=load(),canResume=sv&&sv.phase&&sv.phase!=='end';
+  app.innerHTML=`
+<section class="band hero">
+  <div>
+    <h1>전쟁 <span>시뮬레이터</span></h1>
+    <p class="lead">각자 30×30 땅에 나라를 세우고 마지막까지 살아남는 전략 게임. 라운드마다 놓을 수 있는 칸은 5칸뿐이에요. 살아남을 칸, 돈 벌 칸, 싸울 칸 중에서 고르세요.</p>
+    <div class="acts">${canResume?`<button class="btn big" data-act="resume">이어하기 · ${sv.round}라운드</button><button class="btn big ghost" data-act="jump">새 게임 만들기</button>`:`<button class="btn big" data-act="jump">새 게임 만들기</button>`}<button class="btn big ghost" data-act="jumpOn">온라인으로 함께 하기</button></div>
+  </div>
+  <div class="heroMap"><canvas id="demo"></canvas>
+    <div class="legend">${TER.map(t=>`<span><i style="background:${t.c}"></i>${t.n}</span>`).join('')}<span>· 글자 칸 = 건물</span></div></div>
+</section>
+<section class="band setup" id="online">
+  <h2>온라인으로 함께 하기</h2>
+  <p class="note">한 사람이 방을 만들고 방 코드를 알려 주면, 다른 사람은 자기 컴퓨터나 휴대폰에서 같은 게임 주소로 들어와 코드를 넣으면 됩니다.</p>
+  <div class="onl">
+    <label>내 나라 이름<input id="myName" maxlength="10" value="${esc(S.my||'')}" placeholder="예: 진우나라"></label>
+    <div class="onlRow"><button class="btn" data-act="host">방 만들기</button></div>
+    <div class="onlRow"><input id="codeIn" maxlength="5" placeholder="방 코드" autocomplete="off" aria-label="방 코드"><button class="btn ghost" data-act="joinroom">참가하기</button></div>
+    <p class="hint" id="onlMsg" role="status"></p>
+  </div>
+</section>
+<section class="band setup" id="setup">
+  <h2>한 컴퓨터에서 하기</h2>
+  <div class="countRow"><button class="btn sm ghost" data-act="cnt" data-n="4">4명</button><button class="btn sm ghost" data-act="cnt" data-n="10">10명</button>
+  <label>인원 (3~20) <input type="number" id="cntIn" min="3" max="20" value="${S.rows.length}"></label></div>
+  <div class="rows">${S.rows.map((r,i)=>`<div class="prow"><span class="dot" style="background:${COLORS[i]}"></span><input class="pname" data-i="${i}" value="${esc(r.name)}" maxlength="10" aria-label="나라 이름"><div class="seg"><button class="${r.human?'on':''}" data-act="who" data-i="${i}" data-h="1">사람</button><button class="${r.human?'':'on'}" data-act="who" data-i="${i}" data-h="0">컴퓨터</button></div></div>`).join('')}</div>
+  <p class="note">사람이 2명 이상이면 한 컴퓨터를 돌려 가며 합니다. 차례가 바뀔 때마다 가림 화면이 나와요. 게임은 이 브라우저에 자동 저장됩니다.</p>
+  <button class="btn big" data-act="start">게임 시작</button>
+</section>${rules()}`;
+  const l=makeLand(),cv=document.getElementById('demo');
+  requestAnimationFrame(()=>drawMap(cv,l));
+}
+function setRows(n){n=Math.max(3,Math.min(20,n|0||4));while(S.rows.length<n)S.rows.push({name:'나라 '+(S.rows.length+1),human:false});S.rows.length=n}
+
+/* ---------- 화면: 차례 ---------- */
+function showCover(n){
+  app.innerHTML=`<section class="cover"><div><p>${G.round}라운드</p><h1 style="color:${n.color}">${esc(n.name)}의 차례</h1><p>다른 사람은 화면을 보지 마세요.</p><button class="btn big" data-act="begin">내 나라 보기</button></div></section>`;
+  scrollTo(0,0);
+}
+function showTurn(n){
+  const R=G.round;
+  cur={nid:n.id,placed:[],sel:cur&&cur.sel||'army',alloc:{},hover:-1};
+  app.innerHTML=`
+<header class="top"><div class="tl"><span class="rn">${R}라운드</span><span class="nat"><i style="background:${n.color}"></i>${esc(n.name)}</span></div>
+<div class="tr">${G.online?'<span id="prog"></span> · ':''}이번 라운드 · 나라 지출 ${expense(R)} · 교역 계수 ${coef(R)} · 시민 소비 ${fmt(cons(R))}</div></header>
+<main class="turn">
+  <section><div class="mapwrap"><canvas id="map"></canvas></div><div class="hov" id="hov">지도 위 칸을 눌러 건물을 놓으세요</div></section>
+  <aside class="side">
+    <div class="card"><div class="ch"><h3>칸 놓기</h3><b id="pc"></b></div><div class="pal" id="pal"></div>
+      <p class="hint">이번에 놓은 칸(흰 테두리)을 다시 누르면 취소돼요. 숫자키 1~0으로도 고를 수 있어요.</p></div>
+    <div class="card"><h3>이대로 라운드가 끝나면</h3><div id="stat"></div></div>
+    <div class="card"><h3>전쟁</h3><div id="war"></div></div>
+    <div class="card"><div id="go"></div></div>
+  </aside>
+</main>`;
+  const cv=document.getElementById('map');
+  cv.addEventListener('pointermove',e=>{const i=cellAt(cv,e);if(i!==cur.hover){cur.hover=i;hoverText(n);redraw()}});
+  cv.addEventListener('pointerleave',()=>{cur.hover=-1;redraw()});
+  cv.addEventListener('click',e=>clickCell(n,cellAt(cv,e)));
+  scrollTo(0,0);refresh();renderWait();
+}
+function cellAt(cv,e){const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*N),y=Math.floor((e.clientY-r.top)/r.height*N);return x<0||y<0||x>=N||y>=N?-1:y*N+x}
+function redraw(){const cv=document.getElementById('map');if(cv&&cur)drawMap(cv,G.nations[cur.nid],{sel:cur.sel,placed:cur.placed,hover:cur.hover})}
+function hoverText(n,msg){
+  const h=document.getElementById('hov');if(!h)return;
+  const i=cur.hover;
+  if(msg){h.textContent=msg;return}
+  if(i<0){h.textContent='지도 위 칸을 눌러 건물을 놓으세요';return}
+  const t=n.terrain[i],k=n.cells[i];
+  let s=`(${i%N+1}, ${((i/N)|0)+1}) ${TER[t].n} — ${k?T[k].n:'비어 있음'}`;
+  if(!k&&!T[cur.sel].t.includes(t))s+=` · ${T[cur.sel].n}은(는) ${T[cur.sel].t.map(x=>TER[x].n).join('·')}에만 놓을 수 있어요`;
+  h.textContent=s;
+}
+function clickCell(n,i){
+  if(i<0)return;
+  const pi=cur.placed.indexOf(i);
+  if(pi>=0){n.cells[i]=null;cur.placed.splice(pi,1);refresh();return}
+  if(n.cells[i]){hoverText(n,`이미 ${T[n.cells[i]].n} 칸이 있어요`);return}
+  if(cur.placed.length>=5){hoverText(n,'이번 라운드 5칸을 모두 놓았어요');return}
+  if(!T[cur.sel].t.includes(n.terrain[i])){hoverText(n,`${T[cur.sel].n}은(는) ${T[cur.sel].t.map(x=>TER[x].n).join('·')}에만 놓을 수 있어요`);return}
+  n.cells[i]=cur.sel;cur.placed.push(i);refresh();
+}
+function row(l,v,sub,st){return `<div class="sr ${st}"><span class="sl">${l}</span><span class="sv">${v}</span><span class="ss">${sub}</span></div>`}
+function refresh(){
+  const n=G.nations[cur.nid],R=G.round,c=cnt(n),p=project(n,c,R),t=c.total;
+  document.getElementById('pc').textContent=`${cur.placed.length} / 5`;
+  document.getElementById('pal').innerHTML=KEYS.map((k,i)=>`<button class="pb ${cur.sel===k?'on':''}" data-act="sel" data-k="${k}"><span class="chip" style="background:${T[k].c}">${T[k].ch}</span><span class="pn">${T[k].n}<em>${c[k]}</em></span><span class="pt">${T[k].t.map(x=>TER[x].n).join('·')}</span><kbd>${(i+1)%10}</kbd></button>`).join('');
+  const rs=k=>{const v=c[k]*10<=t?'bad':c[k]*100<=t*12.5?'warn':'ok';return row(T[k].n+' 비율',pct(c[k],t),`${c[k]}칸 / 전체 ${t}칸 · 10%를 넘어야 해요`,v)};
+  const us=p.unrest>=90?'bad':p.unrest>=70?'warn':'ok';
+  const cs=p.cit<=5?'bad':p.cit<=7?'warn':'ok';
+  const fs=p.funds<=750?'bad':p.funds<=900?'warn':'ok';
+  const why=[p.vLow?'마을 부족 +20':p.cLow?'성 부족 +20':'',p.vHigh?'마을 10% 이상 −10':''].filter(Boolean).join(', ')||'변화 없음';
+  document.getElementById('stat').innerHTML=
+    (p.fail?`<div class="failbox">이대로 끝내면 <b>${p.fail}</b>(${WHY[p.fail]})으로 탈락해요!</div>`:'')+
+    rs('forest')+rs('water')+rs('farm')+
+    row('불만도',`${n.unrest} → ${p.unrest}`,`마을 ${pct(c.village,t)} (기준 ${fmt(5+.2*R)}%) · 성 ${pct(c.castle,t)} · ${why} · 90 미만 유지`,us)+
+    row('시민 평균 자금',`${fmt(n.cit)} → ${fmt(p.cit)}`,`회사 ${c.company}칸 중 ${p.eff}칸 가동(발전소 ${c.plant}) +${fmt(p.eff*.5)} · 소비 −${fmt(cons(R))} · 5 초과 유지`,cs)+
+    row('나라 자금',`${fmt(n.funds)} → ${fmt(p.funds)}`,`교역 ${coef(R)}×광물 ${c.mineral}×교역 ${c.trade} = +${fmt(p.inc)} · 지출 −${expense(R)} · 750 초과 유지`,fs);
+  // 전쟁
+  const s=sortie(c.army),def=defOf(c.army,c.castle),others=alive().filter(o=>o.id!==n.id);
+  let sum=0;for(const id of Object.keys(cur.alloc)){const v=Math.min(cur.alloc[id],Math.max(0,s-sum));cur.alloc[id]=v;sum+=v}
+  const rem=s-sum,maxE=Math.max(0,...others.map(o=>sortie(G.pub[o.id].army)));
+  document.getElementById('war').innerHTML=`<p class="wsum">군사 ${c.army} → 출전 <b>${s}</b> · 집 수비력 <b>${def}</b> <small class="hint">(남은 군사 ${c.army-s} + 성 ${c.castle})</small></p>`+
+    (s&&others.length?`<div>${others.map(o=>{const q=G.pub[o.id];return `<div class="wr"><span class="dot" style="background:${o.color}"></span><span class="wn">${esc(o.name)}<small>수비 ${defOf(q.army,q.castle)} · 군사 ${q.army} · 성 ${q.castle} · 자금 ${fmt(q.funds)}</small></span><div class="step"><button data-act="al" data-id="${o.id}" data-d="-1" aria-label="줄이기">−</button><b>${cur.alloc[o.id]||0}</b><button data-act="al" data-id="${o.id}" data-d="1" aria-label="늘리기">+</button></div></div>`}).join('')}</div>
+    <div class="wfoot"><span>남은 출전 군사 <b>${rem}</b></span><button class="btn sm ghost" data-act="auto">자동 배정</button></div>
+    <p class="hint">상대 수비력보다 1 이상 많이 보내면 그 나라를 무너뜨리고 자금을 빼앗아요. 표시된 수비력은 라운드 시작 때 기준이라 바뀔 수 있어요.</p>`
+    :`<p class="hint">출전할 군사가 없어요. 군사 4개당 3개가 반드시 출전합니다.</p>`)+
+    `<p class="hint">다른 나라 중 가장 많은 출전 예상: <b>${maxE}</b> (내 수비력 ${def})</p>`;
+  const left=5-cur.placed.length,full=left===0||!n.cells.some(x=>!x),okA=rem===0||!others.length;
+  document.getElementById('go').innerHTML=`<button class="btn big wide" data-act="confirm" ${full&&okA?'':'disabled'}>차례 끝내기</button><p class="gomsg">${!full?`칸을 ${left}개 더 놓아야 해요`:!okA?`출전 군사 ${rem}명을 어느 나라로 보낼지 정해야 해요`:p.fail?'이대로면 탈락해요. 그래도 끝낼 수 있어요':'준비 완료!'}</p>`;
+  hoverText(n);redraw();
+}
+
+/* ---------- 화면: 결과 ---------- */
+function showReport(){
+  const R=G.lastRound,humansAlive=alive().some(n=>n.human);
+  const list=[...G.nations].sort((a,b)=>(b.alive-a.alive)||((b.deadRound||0)-(a.deadRound||0))||(b.funds-a.funds));
+  app.innerHTML=`<section class="band rep">
+  <h1>${R}라운드 결과</h1><p class="hint">살아남은 나라 ${alive().length} / ${G.nations.length}</p>
+  ${G.battles.length?`<div class="battle"><h3>전투</h3><ul>${G.battles.map(b=>`<li>${b}</li>`).join('')}</ul></div>`:'<div class="battle">이번 라운드에는 전투가 없었어요.</div>'}
+  <div class="acts">${G.winner?`<button class="btn big" data-act="end">최종 결과 보기</button>`:IS_CLIENT?`<p class="hint">방장이 ${G.round}라운드를 시작하면 이어집니다.</p>`:`<button class="btn big" data-act="next">${G.round}라운드 시작</button>${humansAlive?'':'<button class="btn big ghost" data-act="fast">끝까지 자동 진행</button>'}`}</div>
+  <div class="rgrid">${list.map(n=>{
+    const old=n.deadRound&&n.deadRound<R,p=G.pub[n.id]||{},c=n.sum||cnt(n),e=G.events[n.id]||[];
+    const d=x=>x>0?`<small class="up">${sg(x)}</small>`:x<0?`<small class="dn">${sg(x)}</small>`:'';
+    return `<article class="rc ${n.alive?'':'dead'}" style="--c:${n.color}"><h3>${esc(n.name)}${G.online&&n.id===G.me?' <small class="hint">(나)</small>':''}${n.human?'':' <small class="hint">컴퓨터</small>'}${n.alive?'':`<span class="tag">${n.deadReason}</span>`}</h3>
+    ${old?`<p class="hint">${n.deadRound}라운드에 탈락</p>`:`<div class="kv"><span>나라 자금</span><b>${fmt(n.funds)} ${d(n.funds-p.funds)}</b><span>시민 자금</span><b>${fmt(n.cit)} ${d(n.cit-p.cit)}</b><span>불만도</span><b>${n.unrest}</b><span>군사 / 성</span><b>${c.army} / ${c.castle}</b></div><ul>${e.map(x=>`<li class="${x.k}">${esc(x.t)}</li>`).join('')}</ul>`}</article>`}).join('')}</div></section>`;
+  scrollTo(0,0);
+}
+function showEnd(){
+  const w=G.nations[G.winner.id];
+  const rank=[...G.nations].sort((a,b)=>(b.id===w.id)-(a.id===w.id)||(b.alive-a.alive)||((b.deadRound||1e9)-(a.deadRound||1e9))||((b.finalFunds??b.funds)-(a.finalFunds??a.funds)));
+  app.innerHTML=`<section class="cover" style="min-height:60vh"><div><p>${G.lastRound}라운드에서 게임 끝</p><h1 style="color:${w.color}">${esc(w.name)} 승리!</h1><p>${G.winner.why}</p>
+  <div class="acts" style="justify-content:center"><button class="btn big" data-act="home">새 게임</button></div></div></section>
+  <section class="band rep"><h2>순위</h2><ol>${rank.map(n=>`<li><b style="color:${n.color}">${esc(n.name)}</b> — ${n.alive?'생존':`${n.deadRound}라운드 탈락 (${n.deadReason})`}</li>`).join('')}</ol>
+  <h2 style="margin-top:20px">나라 지도</h2><div class="mini">${rank.map(n=>`<figure><canvas data-m="${n.id}"></canvas><figcaption><span class="dot" style="background:${n.color}"></span>${esc(n.name)}</figcaption></figure>`).join('')}</div></section>`;
+  requestAnimationFrame(()=>document.querySelectorAll('canvas[data-m]').forEach(cv=>drawMap(cv,G.nations[cv.dataset.m])));
+  scrollTo(0,0);
+}
+
+/* ---------- 온라인 연결 (방장 중심) ----------
+   먼저 컴퓨터끼리 바로 연결(PeerJS)하고, 막히면 공개 중계 서버(MQTT)로 바꾼다. (두 집 탈출과 같은 방식) */
+const RELAY_URLS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}]};
+function relayConnect(opts,ok,fail,i=0){
+  if(typeof mqtt==='undefined'||i>=RELAY_URLS.length){fail();return}
+  let done=false;
+  const c=mqtt.connect(RELAY_URLS[i],Object.assign({connectTimeout:6000,reconnectPeriod:2000,clean:true},opts));
+  const next=()=>{if(done)return;done=true;try{c.end(true)}catch(e){}relayConnect(opts,ok,fail,i+1)};
+  const to=setTimeout(next,7000);
+  c.on('connect',()=>{if(done)return;done=true;clearTimeout(to);ok(c)});
+  c.on('error',()=>{if(!done){clearTimeout(to);next()}});
+}
+const Net={
+  peer:null,mq:null,isHost:false,conns:{},hostConn:null,myId:null,prefix:'warsim26kr-',
+  onMsg:null,onHostMsg:null,onJoin:null,onLeave:null,onHostLost:null,
+  code(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[rnd(A.length)];return s},
+  topic(code){return 'warsim26kr/'+code},
+  create(ok,fail){
+    this.close();const code=this.code(),base=this.topic(code),me=this.prefix+code;
+    if(typeof Peer==='undefined'&&typeof mqtt==='undefined'){fail('인터넷 연결이 필요해요 (연결 도구를 못 불러왔어요)');return}
+    this.isHost=true;this.myId=me;
+    let opened=false,failed=0;
+    const success=()=>{if(!opened){opened=true;clearTimeout(to);ok(code)}};
+    const bad=msg=>{if(++failed>=2&&!opened){clearTimeout(to);fail(msg)}};
+    const to=setTimeout(()=>{if(!opened)fail('연결 서버가 응답하지 않아요. 인터넷을 확인해 주세요.')},15000);
+    if(typeof Peer!=='undefined'){
+      const peer=this.peer=new Peer(me,{config:ICE});
+      peer.on('open',success);
+      peer.on('connection',c=>{
+        c.on('open',()=>{this.conns[c.peer]=c;this.onJoin&&this.onJoin(c.peer,c.metadata||{},c)});
+        c.on('data',d=>this._fromClient(c.peer,d));
+        c.on('close',()=>{if(this.conns[c.peer]===c){delete this.conns[c.peer];this.onLeave&&this.onLeave(c.peer)}});
+      });
+      let tries=0;peer.on('disconnected',()=>{if(opened&&tries++<3)setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},2000)});
+      peer.on('error',e=>{
+        if(e.type==='unavailable-id'&&!opened){clearTimeout(to);this.close();this.create(ok,fail);return}
+        if(!opened)bad('연결 오류: '+e.type);
+      });
+    }else failed++;
+    relayConnect({will:{topic:base+'/hl',payload:'1',qos:1}},mq=>{
+      if(!this.isHost||this.myId!==me){try{mq.end(true)}catch(e){}return}
+      this.mq=mq;mq.subscribe(base+'/h',{qos:1});
+      mq.on('message',(tp,buf)=>{
+        let p;try{p=JSON.parse(buf.toString())}catch(e){return}
+        if(p.k==='hello'){
+          if(this.conns[p.id])return;
+          const conn={relay:true,send:m=>mq.publish(base+'/c/'+p.id,JSON.stringify(m),{qos:1})};
+          this.conns[p.id]=conn;this.onJoin&&this.onJoin(p.id,{name:p.name},conn);
+        }else if(p.k==='d'&&this.conns[p.id]&&this.conns[p.id].relay)this._fromClient(p.id,p.m);
+        else if(p.k==='bye'&&this.conns[p.id]&&this.conns[p.id].relay){delete this.conns[p.id];this.onLeave&&this.onLeave(p.id)}
+      });
+      success();
+    },()=>bad('연결 서버에 닿지 않아요. 인터넷을 확인해 주세요.'));
+  },
+  join(code,name,ok,fail){
+    this.close();code=code.toUpperCase();
+    const base=this.topic(code),me='g'+Math.random().toString(36).slice(2,10);
+    this.myId=me;this.isHost=false;
+    let state='p2p';
+    const finish=()=>{clearTimeout(to);state='done';ok()};
+    const giveUp=msg=>{if(state==='done'||state==='failed')return;state='failed';clearTimeout(to);this.close();fail(msg)};
+    const tryRelay=()=>{
+      if(state!=='p2p')return;state='relay';
+      if(this.peer){try{this.peer.destroy()}catch(e){}this.peer=null;this.hostConn=null}
+      relayConnect({will:{topic:base+'/h',payload:JSON.stringify({k:'bye',id:me}),qos:1}},mq=>{
+        if(state!=='relay'){try{mq.end(true)}catch(e){}return}
+        this.mq=mq;
+        const conn=this.hostConn={relay:true,send:m=>mq.publish(base+'/h',JSON.stringify({k:'d',id:me,m}),{qos:1})};
+        mq.subscribe([base+'/c/'+me,base+'/hl'],{qos:1},()=>{mq.publish(base+'/h',JSON.stringify({k:'hello',id:me,name}),{qos:1})});
+        mq.on('message',(tp,buf)=>{
+          if(tp===base+'/hl'){if(this.hostConn===conn)this.onHostLost&&this.onHostLost();return}
+          let m;try{m=JSON.parse(buf.toString())}catch(e){return}
+          if(state==='relay')finish();
+          this._handle(m);
+        });
+        setTimeout(()=>{if(state==='relay')giveUp('그 코드의 방을 찾을 수 없어요. 코드를 확인해 주세요.')},8000);
+      },()=>giveUp('방에 연결하지 못했어요. 인터넷을 확인해 주세요.'));
+    };
+    const to=setTimeout(()=>giveUp('방에 연결하지 못했어요. 코드를 확인하고 다시 눌러 주세요.'),30000);
+    if(typeof Peer==='undefined'||/[?&]relay=1/.test(location.search)){tryRelay();return}
+    const peer=this.peer=new Peer(me,{config:ICE});
+    let p2pTimer=setTimeout(tryRelay,4000);
+    peer.on('open',()=>{
+      if(state!=='p2p')return;
+      clearTimeout(p2pTimer);p2pTimer=setTimeout(tryRelay,6000);
+      const c=this.hostConn=peer.connect(this.prefix+code,{metadata:{name},reliable:true,serialization:'json'});
+      c.on('open',()=>{if(state!=='p2p')return;clearTimeout(p2pTimer);finish()});
+      c.on('data',d=>this._handle(d));
+      c.on('close',()=>{if(this.hostConn===c)this.onHostLost&&this.onHostLost()});
+    });
+    peer.on('error',()=>{if(state==='p2p'){clearTimeout(p2pTimer);tryRelay()}});
+  },
+  emit(msg){if(!this.isHost&&this.hostConn)try{this.hostConn.send(msg)}catch(e){}},
+  sendTo(id,msg){if(this.isHost&&this.conns[id])try{this.conns[id].send(msg)}catch(e){}},
+  _fromClient(id,msg){if(this.onHostMsg)try{this.onHostMsg(id,msg)}catch(e){console.error(e)}},
+  _handle(msg){if(this.onMsg)try{this.onMsg(msg)}catch(e){console.error(e)}},
+  close(){
+    const p=this.peer,mq=this.mq,wasHost=this.isHost,id=this.myId,hc=this.hostConn;
+    this.peer=null;this.mq=null;this.hostConn=null;this.conns={};this.isHost=false;
+    this.onMsg=this.onHostMsg=this.onJoin=this.onLeave=this.onHostLost=null;
+    if(p)try{p.destroy()}catch(e){}
+    if(mq)try{
+      if(wasHost)mq.publish(this.topic(id.slice(this.prefix.length))+'/hl','1');
+      else if(hc&&hc.relay)mq.publish(mq.options.will.topic,mq.options.will.payload);
+      setTimeout(()=>{try{mq.end(true)}catch(e){}},200);
+    }catch(e){}
+  }
+};
+
+/* ---------- 온라인 게임 ---------- */
+let LB=null,IS_CLIENT=false;
+function onlMsg(t){const m=document.getElementById('onlMsg');if(m)m.textContent=t}
+function myName(){return (S.my||'').trim().slice(0,10)}
+function leaveOnline(){if(Net.isHost||IS_CLIENT||LB)Net.close();LB=null;IS_CLIENT=false}
+function hostRoom(){
+  const name=myName();if(!name)return onlMsg('내 나라 이름을 먼저 적어 주세요.');
+  onlMsg('방을 만드는 중… (몇 초 걸려요)');
+  Net.create(code=>{
+    IS_CLIENT=false;LB={code,players:[{pid:'host',name}],comps:2};
+    Net.onJoin=(pid,meta)=>{
+      let name=String(meta.name||'손님').trim().slice(0,10)||'손님';
+      if(!G){
+        if(LB.players.length>=20){Net.sendTo(pid,{k:'deny',msg:'방이 꽉 찼어요 (최대 20나라).'});return}
+        const base=name;let k=2;while(LB.players.some(p=>p.name===name))name=base+k++;
+        LB.players.push({pid,name});if(LB.players.length+LB.comps>20)LB.comps=20-LB.players.length;
+        lobbyCast();showLobby();return;
+      }
+      const n=G.nations.find(n=>n.owner&&n.owner!=='host'&&n.offline&&n.name===name);
+      if(n){n.owner=pid;n.offline=false;sendState(n.id);progCast();renderWait();return}
+      Net.sendTo(pid,{k:'deny',msg:'이미 시작된 게임이에요. 연결이 끊긴 사람은 처음과 같은 이름으로 들어오면 자기 나라를 이어서 할 수 있어요.'});
+    };
+    Net.onLeave=pid=>{
+      if(!G){if(!LB)return;LB.players=LB.players.filter(p=>p.pid!==pid);lobbyCast();showLobby();return}
+      const n=G.nations.find(n=>n.owner===pid);if(n){n.offline=true;progCast();renderWait();checkDone()}
+    };
+    Net.onHostMsg=(pid,m)=>{if(m&&m.k==='submit')onSubmit(pid,m)};
+    showLobby();
+  },msg=>onlMsg(msg));
+}
+function joinRoom(){
+  const name=myName(),code=(document.getElementById('codeIn').value||'').trim().toUpperCase();
+  if(!name)return onlMsg('내 나라 이름을 먼저 적어 주세요.');
+  if(code.length!==5)return onlMsg('방 코드 5자리를 넣어 주세요.');
+  onlMsg('방에 들어가는 중… (최대 20초)');
+  Net.join(code,name,()=>{
+    IS_CLIENT=true;onlMsg('들어왔어요!');
+    Net.onMsg=onClientMsg;
+    Net.onHostLost=()=>{if(!IS_CLIENT)return;IS_CLIENT=false;G=null;cur=null;app.innerHTML=`<section class="cover"><div><h1>연결이 끊겼어요</h1><p>방장과의 연결이 끊어졌습니다. 방장이 같은 방에 있다면 같은 이름과 코드로 다시 들어가 보세요.</p><button class="btn big" data-act="home">처음으로</button></div></section>`};
+  },msg=>onlMsg(msg));
+}
+function onClientMsg(m){
+  if(!m||!m.k)return;
+  if(m.k==='lobby'){LB=m;if(!G)showLobby()}
+  else if(m.k==='deny'){leaveOnline();showSetup();onlMsg(m.msg)}
+  else if(m.k==='state'){
+    const keep=G&&cur&&G.phase==='turn'&&m.G.phase==='turn'&&G.round===m.G.round;
+    G=m.G;G.me=m.me;G.online=true;
+    if(G.phase==='turn'){const me=G.nations[G.me];if(me.alive&&!G.done.includes(me.id)){if(!keep)showTurn(me)}else showWait()}
+    else{cur=null;showReport()}
+  }
+  else if(m.k==='prog'&&G){G.done=m.done;G.nations.forEach(n=>n.offline=m.off.includes(n.id));renderWait()}
+}
+function lobbyCast(){if(!LB)return;const msg={k:'lobby',code:LB.code,players:LB.players.map(p=>({name:p.name})),comps:LB.comps};LB.players.forEach(p=>{if(p.pid!=='host')Net.sendTo(p.pid,msg)})}
+function showLobby(){
+  const host=!IS_CLIENT,total=LB.players.length+LB.comps;
+  app.innerHTML=`<section class="band rep" style="max-width:760px">
+  <p class="hint">방 코드</p><h1 class="code">${esc(LB.code)}</h1>
+  <p>${host?'친구에게 이 코드를 알려 주세요. 같은 게임 주소에서 "참가하기"에 코드를 넣으면 들어옵니다.':'방에 들어왔어요. 방장이 게임을 시작하길 기다리는 중…'}</p>
+  <h2 style="margin:20px 0 10px">참가한 사람 ${LB.players.length}명</h2>
+  <div class="rows">${LB.players.map((p,i)=>`<div class="prow"><span class="dot" style="background:${COLORS[i]}"></span><b>${esc(p.name)}</b>${i===0?' <small class="hint">방장</small>':''}</div>`).join('')}</div>
+  <div class="countRow" style="margin-top:16px">컴퓨터 나라 ${host?`<div class="step"><button data-act="comp" data-d="-1" aria-label="줄이기">−</button><b>${LB.comps}</b><button data-act="comp" data-d="1" aria-label="늘리기">+</button></div>`:`<b>${LB.comps}</b>`} <span class="hint">· 전체 ${total}개 나라 (3~20)</span></div>
+  <div class="acts">${host?`<button class="btn big" data-act="startOn" ${total<3||total>20?'disabled':''}>게임 시작</button><button class="btn big ghost" data-act="home">방 닫기</button>`:`<button class="btn big ghost" data-act="home">나가기</button>`}</div>
+  ${host&&total<3?'<p class="hint">나라가 3개 이상이어야 시작할 수 있어요. 컴퓨터 나라를 늘려 보세요.</p>':''}
+  </section>`;
+  scrollTo(0,0);
+}
+function startOnline(){
+  const rows=LB.players.map(p=>({name:p.name,human:true,owner:p.pid}));
+  for(let i=0;i<LB.comps;i++)rows.push({name:'컴퓨터 '+(i+1),human:false});
+  newGame(rows,true);
+}
+function viewFor(nid){
+  const full=G.phase==='end';
+  return Object.assign({},G,{nations:G.nations.map(n=>full||n.id===nid?n:Object.assign({},n,{terrain:null,cells:null,anchor:null}))});
+}
+function sendState(nid){const n=G.nations[nid];if(n.owner&&n.owner!=='host'&&!n.offline)Net.sendTo(n.owner,{k:'state',G:viewFor(nid),me:nid})}
+function broadcast(){if(!IS_CLIENT)G.nations.forEach(n=>sendState(n.id))}
+function progCast(){if(IS_CLIENT||!G)return;renderWait();const msg={k:'prog',done:G.done,off:G.nations.filter(n=>n.offline).map(n=>n.id)};G.nations.forEach(n=>{if(n.owner&&n.owner!=='host'&&!n.offline)Net.sendTo(n.owner,msg)})}
+function onSubmit(pid,m){
+  if(!G||G.phase!=='turn')return;
+  const n=G.nations.find(n=>n.owner===pid);
+  if(!n||!n.alive||m.round!==G.round||G.done.includes(n.id))return;
+  let k=0;
+  for(const [i,t] of (Array.isArray(m.placed)?m.placed:[])){
+    if(k>=5)break;
+    if(T[t]&&Number.isInteger(i)&&i>=0&&i<CELLS&&!n.cells[i]&&T[t].t.includes(n.terrain[i])){n.cells[i]=t;k++}
+  }
+  let left=sortie(cnt(n).army);const a={};
+  for(const [id,v] of Object.entries(m.alloc||{})){const t=G.nations[id],x=Math.max(0,Math.min(left,v|0));if(t&&t.alive&&t.id!==n.id&&x){a[id]=x;left-=x}}
+  n.alloc=a;G.done.push(n.id);progCast();checkDone();
+}
+function checkDone(){
+  if(!G||!G.online||IS_CLIENT||G.phase!=='turn')return;
+  const need=alive().filter(n=>n.human&&!n.offline&&!G.done.includes(n.id));
+  if(!need.length)endRound();
+}
+function showWait(){
+  app.innerHTML=`<section class="cover"><div><p>${G.round}라운드</p><h1>다른 나라를 기다리는 중</h1>
+  <ul class="wl" id="waitList"></ul>
+  ${IS_CLIENT?'<p>모두 끝내면 결과가 바로 나와요.</p>':'<button class="btn big ghost" data-act="force">기다리지 않고 진행</button><p class="hint" style="margin-top:10px">아직 안 낸 나라는 이번 라운드만 컴퓨터가 대신 둡니다.</p>'}
+  </div></section>`;
+  scrollTo(0,0);renderWait();
+}
+function renderWait(){
+  if(!G||!G.online)return;
+  const hs=G.nations.filter(n=>n.human&&n.alive),dn=hs.filter(n=>G.done.includes(n.id)).length;
+  const pg=document.getElementById('prog');if(pg)pg.textContent=`끝낸 나라 ${dn}/${hs.length}`;
+  const wl=document.getElementById('waitList');
+  if(wl)wl.innerHTML=hs.map(n=>{const st=G.done.includes(n.id)?['s-done','다 했어요']:n.offline?['s-off','연결 끊김']:['s-wait','생각하는 중'];return `<li><span><span class="dot" style="background:${n.color}"></span> ${esc(n.name)}${n.id===G.me?' (나)':''}</span><b class="${st[0]}">${st[1]}</b></li>`}).join('');
+}
+
+/* ---------- 이벤트 ---------- */
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  const a=b.dataset.act;
+  if(a==='jump')document.getElementById('setup').scrollIntoView({behavior:'smooth'});
+  else if(a==='jumpOn'){document.getElementById('online').scrollIntoView({behavior:'smooth'});document.getElementById('myName').focus({preventScroll:true})}
+  else if(a==='host')hostRoom();
+  else if(a==='joinroom')joinRoom();
+  else if(a==='comp'){LB.comps=Math.max(0,Math.min(20-LB.players.length,LB.comps+(+b.dataset.d)));lobbyCast();showLobby()}
+  else if(a==='startOn')startOnline();
+  else if(a==='force'){if(Net.isHost&&G&&G.phase==='turn')endRound()}
+  else if(a==='cnt'){setRows(+b.dataset.n);showSetup()}
+  else if(a==='who'){S.rows[+b.dataset.i].human=b.dataset.h==='1';showSetup();document.getElementById('setup').scrollIntoView()}
+  else if(a==='start')newGame();
+  else if(a==='resume'){G=load();if(!G)return showSetup();G.phase==='report'?showReport():G.phase==='end'?showEnd():nextTurn()}
+  else if(a==='begin')showTurn(G.nations[G.queue[G.qi]]);
+  else if(a==='sel'){cur.sel=b.dataset.k;refresh()}
+  else if(a==='al'){const id=b.dataset.id,n=G.nations[cur.nid],s=sortie(cnt(n).army),used=Object.values(cur.alloc).reduce((x,y)=>x+y,0),d=+b.dataset.d;
+    if(d>0&&used>=s)return;cur.alloc[id]=Math.max(0,(cur.alloc[id]||0)+d);refresh()}
+  else if(a==='auto'){cur.alloc=autoAlloc(G.nations[cur.nid]);refresh()}
+  else if(a==='confirm'){
+    const n=G.nations[cur.nid];n.alloc={...cur.alloc};
+    if(G.online){
+      if(IS_CLIENT){Net.emit({k:'submit',round:G.round,placed:cur.placed.map(i=>[i,n.cells[i]]),alloc:n.alloc});G.done.push(n.id);cur=null;showWait()}
+      else{G.done.push(n.id);cur=null;progCast();showWait();checkDone()}
+      return;
+    }
+    cur=null;G.qi++;save();nextTurn()}
+  else if(a==='next'){if(!IS_CLIENT)startRound()}
+  else if(a==='fast'){if(IS_CLIENT)return;let k=0;while(!G.winner&&k++<300){startRoundSilent();for(const n of alive())aiTurn(n,G.round);resolve();G.lastRound=G.round;G.round++}for(const n of G.nations)n.sum=cnt(n);G.phase=G.winner?'end':'report';save();if(G.online)broadcast();showReport()}
+  else if(a==='end')showEnd();
+  else if(a==='home'){leaveOnline();showSetup()}
+});
+function startRoundSilent(){G.pub={};G.events={};G.battles=[];for(const n of alive()){const c=cnt(n);G.pub[n.id]={army:c.army,castle:c.castle,funds:n.funds,cit:n.cit,unrest:n.unrest};n.alloc={}}}
+app.addEventListener('input',e=>{
+  if(e.target.classList.contains('pname'))S.rows[+e.target.dataset.i].name=e.target.value;
+  if(e.target.id==='myName'){S.my=e.target.value;try{localStorage.setItem('warsim-name',S.my)}catch(x){}}
+});
+app.addEventListener('change',e=>{if(e.target.id==='cntIn'){setRows(+e.target.value);showSetup();document.getElementById('setup').scrollIntoView()}});
+document.addEventListener('keydown',e=>{
+  if(!cur||e.target.tagName==='INPUT')return;
+  const d='1234567890'.indexOf(e.key);if(d>=0){cur.sel=KEYS[d];refresh()}
+});
+const ro=new ResizeObserver(()=>{redraw()});ro.observe(document.body);
+showSetup();
+}
+</script>
+</body>
+</html>
